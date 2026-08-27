@@ -129,7 +129,8 @@ fun ToViewScreen(
         } else {
             videoInfoRepository.setPreloadedVideoList(
                 items = toViewViewModel.histories,
-                currentAvid = video.avid
+                currentAvid = video.avid,
+                preferListPlayback = true,
             )
             VideoInfoActivity.actionStart(
                 context = context,
