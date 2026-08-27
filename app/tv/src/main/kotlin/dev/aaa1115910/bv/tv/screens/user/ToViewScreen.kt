@@ -127,7 +127,10 @@ fun ToViewScreen(
                 proxyArea = proxyArea
             )
         } else {
-            videoInfoRepository.setPreloadedVideoList(toViewViewModel.histories)
+            videoInfoRepository.setPreloadedVideoList(
+                items = toViewViewModel.histories,
+                currentAvid = video.avid
+            )
             VideoInfoActivity.actionStart(
                 context = context,
                 aid = video.avid,
