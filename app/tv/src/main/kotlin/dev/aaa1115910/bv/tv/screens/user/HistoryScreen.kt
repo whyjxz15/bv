@@ -121,7 +121,10 @@ fun HistoryScreen(
     }
 
     val openDetail: (VideoCardData) -> Unit = { video ->
-        videoInfoRepository.setPreloadedVideoList(historyViewModel.histories)
+        videoInfoRepository.setPreloadedVideoList(
+            items = historyViewModel.histories,
+            currentAvid = video.avid
+        )
         val proxyArea = ProxyArea.checkProxyArea(video.title)
         if (video.jumpToSeason) {
             SeasonInfoActivity.actionStart(
