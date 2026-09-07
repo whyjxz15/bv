@@ -155,7 +155,11 @@ fun TagScreen(
                         SmallVideoCard(
                             data = video,
                             onClick = {
-                                videoInfoRepository.setPreloadedVideoList(tagViewModel.topVideos)
+                                videoInfoRepository.setPreloadedVideoList(
+                                    items = tagViewModel.topVideos,
+                                    currentAvid = video.avid,
+                                    preferListPlayback = true
+                                )
                                 VideoInfoActivity.actionStart(context, video.avid)
                             },
                             onLongClick = {
