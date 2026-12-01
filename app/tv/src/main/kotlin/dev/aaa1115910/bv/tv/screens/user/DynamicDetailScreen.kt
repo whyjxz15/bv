@@ -32,11 +32,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -115,6 +117,8 @@ fun DynamicDetailScreen(
     var isHorizontalFocusActive by remember(dynamicId) { mutableStateOf(false) }
     // 焦点落在正文（含转发引用里的正文）上时界面上没有任何卡片被选中，右键改为进入头部互动区
     var isBodyFocused by remember(dynamicId) { mutableStateOf(false) }
+    // 列表里是否还有焦点：焦点所在的项被滚出组合范围时 Compose 会直接清掉焦点，靠它发现问题
+    var contentFocused by remember(dynamicId) { mutableStateOf(false) }
 
     val bodyFocusRequester = remember { FocusRequester() }
     val blockedFocusRequester = remember { FocusRequester() }
@@ -231,10 +235,24 @@ fun DynamicDetailScreen(
         return requester?.requestFocusWithRetry(attempts = 5, delayMs = 30L) ?: false
     }
 
+    /**
+     * 程序滚动后把焦点交还给内容，兼做「焦点丢了」的兜底。
+     *
+     * 焦点所在的项被滚出组合范围时 Compose 会连着把焦点清掉，页面上就没有焦点目标了：方向键不再做
+     * 焦点搜索，头部的互动按钮也聚焦不到；而「宫格焦点」标记还停在 true，左右键的整页跳转也会失效。
+     * 所以每次滚动停下都确认一次焦点还在不在，不在就交给视口里的内容。
+     */
     LaunchedEffect(dynamic) {
         if (dynamic == null) return@LaunchedEffect
-        delay(120)
-        restoreContentFocus()
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) return@collect
+            // 等这一帧的布局与组合落定：焦点正是随这次滚动被清掉的
+            delay(80)
+            if (contentFocused) return@collect
+            isHorizontalFocusActive = false
+            isBodyFocused = false
+            restoreContentFocus()
+        }
     }
 
     fun toggleLike() {
@@ -430,7 +448,9 @@ fun DynamicDetailScreen(
 
                 else -> LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onFocusChanged { contentFocused = it.hasFocus },
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                     contentPadding = PaddingValues(start = 48.dp, end = 48.dp, bottom = 40.dp)
                 ) {

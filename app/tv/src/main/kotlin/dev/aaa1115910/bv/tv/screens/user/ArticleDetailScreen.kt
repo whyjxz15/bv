@@ -15,11 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +32,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -87,7 +85,6 @@ private const val ArticleLoadTimeoutMs = 20_000L
 /** 内容态淡入时长，见 [ArticleStatusBox] 里关于「切帧被设备丢掉」的说明 */
 private const val ArticleContentFadeInMillis = 240
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ArticleDetailScreen(
     articleId: Long,
@@ -304,6 +301,10 @@ fun ArticleDetailScreen(
             val nearest = (candidates.ifEmpty { visible }).minByOrNull { abs(it.first - focused) }
                 ?: return@collect
             val target = latestItemFocusByIndex.value[nearest.first] ?: return@collect
+            // 焦点可能是随列表项被销毁而丢掉的，此时「宫格焦点」等标记还停在 true：
+            // 不先清掉的话左右键会继续让位给已经不存在的宫格，整页按键都没反应
+            isHorizontalFocusActive = false
+            isBodyFocused = false
             runCatching { target.first.requestFocus() }
         }
     }
@@ -422,29 +423,54 @@ fun ArticleDetailScreen(
     }
 
     /**
-     * 把焦点交给某一项，并顺带滚一步。
+     * 把焦点交给某一项。
      *
-     * 目标项在视口外时列表还不会组合它，直接 requestFocus 会落空（之后方向键看起来像"没反应"），
-     * 所以先滚再聚焦。这里**瞬移**一个步长（[detailScrollStepPx]），而不是把目标对齐到视口顶部，理由有两个：
-     * 1. `animateScrollToItem` 会整屏跳，而且目标落到顶部后 bring-into-view 又把它拽回 30% 处，
-     *    观感就是「滚过头再回弹」；
-     * 2. 动画期间连按会不断取消上一段滚动，若焦点请求和滚动在同一个协程里，焦点请求也会跟着
-     *    被取消，高亮就卡在旧项上（与 ProvideListBringIntoViewSpec 同一个坑）。
-     *
-     * @param direction 1：向下；-1：向上
+     * 目标项已经排在视口里时直接聚焦：滚动交给 [DetailBringIntoViewSpec] 只补缺的那一段。
+     * 预滚一整步会把目标推过视口、聚焦后又得滚回来（看起来像「回滚」），所以只在目标还没进
+     * 视口时才滚一步把它带进来，再聚焦。
      */
     suspend fun focusItem(target: FocusTarget?, direction: Int) {
         target ?: return
+        val placed = target.itemIndex < 0 ||
+            listState.layoutInfo.visibleItemsInfo.any { it.index == target.itemIndex }
+        if (placed && target.requester.requestFocusWithRetry(attempts = 1, delayMs = 0L)) return
         if (target.itemIndex >= 0) {
             listState.scroll { scrollBy(direction * detailScrollStepPx(listState)) }
         }
         if (target.requester.requestFocusWithRetry()) return
-        // 目标还没被组合出来（滚一步没够到）：退回逐项对齐，至少保证焦点不丢
+        // 滚一步也没够到：退回逐项对齐，至少保证焦点不丢
         if (target.itemIndex >= 0) {
             listState.animateScrollToItem(target.itemIndex)
             target.requester.requestFocusWithRetry()
         }
     }
+
+    /**
+     * 正文块（整段文字、单张长图）的上下键：先在本块内滚动看全，滚到边界再换项。
+     *
+     * 上下键到边界时要显式交给相邻项：留给默认焦点搜索会落空并丢掉焦点。
+     */
+    fun handleBlockKey(blockIndex: Int, event: KeyEvent): Boolean = handleDetailScrollKey(
+        event = event,
+        listState = listState,
+        scope = scope,
+        itemKey = articleBlockKey(blockIndex),
+        // 页面最后一项还要把底部留白一起滚出来，提示"到底了"
+        endPaddingPx = if (hasContentAfter(blockIndex)) 0f else bottomPaddingPx,
+        onUpAtTop = {
+            scope.launch { focusItem(upTarget(blockIndex), direction = -1) }
+        },
+        onDownAtBottom = {
+            val target = downTarget(blockIndex)
+            scope.launch {
+                if (target != null) {
+                    focusItem(target, direction = 1)
+                } else {
+                    listState.animateDetailScrollBy(bottomPaddingPx)
+                }
+            }
+        }
+    )
 
     /**
      * 左右键整页跳转。
@@ -555,11 +581,7 @@ fun ArticleDetailScreen(
             }
 
             // 内容态淡入：切换后还要继续产生若干帧，保证内容真的被画出来（原因见 ArticleStatusBox）
-            val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
-            val detailScrollSpec = remember(defaultBringIntoViewSpec) {
-                DetailBringIntoViewSpec(defaultBringIntoViewSpec)
-            }
-            CompositionLocalProvider(LocalBringIntoViewSpec provides detailScrollSpec) {
+            DetailScrollContainer {
                 AnimatedVisibility(
                     visible = article != null,
                     enter = fadeIn(animationSpec = tween(durationMillis = ArticleContentFadeInMillis))
@@ -630,36 +652,7 @@ fun ArticleDetailScreen(
                                             if (it) focusedItemIndex = chargeItemOffset + blockIndex
                                             isBodyFocused = it
                                         },
-                                        onPreviewKey = { event ->
-                                            handleDetailScrollKey(
-                                                event = event,
-                                                listState = listState,
-                                                scope = scope,
-                                                itemKey = key,
-                                                endPaddingPx = if (hasContentAfter(blockIndex)) {
-                                                    0f
-                                                } else {
-                                                    bottomPaddingPx
-                                                },
-                                                // 上下键到边界时显式交给相邻项：留给默认焦点搜索会落空并丢掉焦点
-                                                onUpAtTop = {
-                                                    scope.launch {
-                                                        focusItem(upTarget(blockIndex), direction = -1)
-                                                    }
-                                                },
-                                                onDownAtBottom = {
-                                                    val target = downTarget(blockIndex)
-                                                    scope.launch {
-                                                        if (target != null) {
-                                                            focusItem(target, direction = 1)
-                                                        } else {
-                                                            // 页面到底：滚出底部留白
-                                                            listState.animateDetailScrollBy(bottomPaddingPx)
-                                                        }
-                                                    }
-                                                }
-                                            )
-                                        }
+                                        onPreviewKey = { event -> handleBlockKey(blockIndex, event) }
                                     )
                                 }
 
@@ -674,45 +667,10 @@ fun ArticleDetailScreen(
                                             isHorizontalFocusActive = it
                                         },
                                         onImageClick = { index -> imageIndex = index },
-                                        // 单张长图铺满宽度后比一屏还高：上下键先滚动查看没显示的部分，到边界再换焦点
+                                        // 单张长图铺满宽度后比一屏还高：上下键先滚动查看没显示的部分，到边界再换焦点。
+                                        // 宫格里一行一张图，靠默认焦点搜索移动（滚动由 DetailBringIntoViewSpec 补足）
                                         onPreviewKey = { event ->
-                                            if (block.count != 1 || event.type != KeyEventType.KeyDown) {
-                                                return@DetailImageGrid false
-                                            }
-                                            when (event.key) {
-                                                Key.DirectionUp, Key.DirectionDown -> {
-                                                    val scrolled = handleDetailScrollKey(
-                                                        event = event,
-                                                        listState = listState,
-                                                        scope = scope,
-                                                        itemKey = key,
-                                                        endPaddingPx = if (hasContentAfter(blockIndex)) {
-                                                            0f
-                                                        } else {
-                                                            bottomPaddingPx
-                                                        }
-                                                    )
-                                                    if (!scrolled) {
-                                                        val direction = if (event.key == Key.DirectionUp) -1 else 1
-                                                        val target = if (direction < 0) {
-                                                            upTarget(blockIndex)
-                                                        } else {
-                                                            downTarget(blockIndex)
-                                                        }
-                                                        scope.launch {
-                                                            if (target != null) {
-                                                                focusItem(target, direction)
-                                                            } else if (direction > 0) {
-                                                                // 页面到底：滚出底部留白，避免底边贴住视口像还有内容
-                                                                listState.animateDetailScrollBy(bottomPaddingPx)
-                                                            }
-                                                        }
-                                                    }
-                                                    true
-                                                }
-
-                                                else -> false
-                                            }
+                                            if (block.count == 1) handleBlockKey(blockIndex, event) else false
                                         }
                                     )
                                 }
