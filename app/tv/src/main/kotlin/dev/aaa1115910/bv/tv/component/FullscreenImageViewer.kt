@@ -47,7 +47,6 @@ import androidx.tv.material3.Text
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
-import coil.size.Precision
 import coil.size.Size
 import dev.aaa1115910.biliapi.entity.Picture
 import kotlin.math.max
@@ -123,13 +122,13 @@ fun FullscreenImageViewer(
         val picture = pictures[currentIndex]
         // 显式给解码尺寸，不能让 Coil 按原图解码：相机直出的大图整张读进内存有上百 MB，
         // 超过 Canvas 能绘制的上限（100MB）会直接崩（"Canvas: trying to draw too large … bitmap"）。
-        // 也不再依赖画布尺寸，避免切图时下一张沿用上一张的尺寸、越切越小
+        // 也不再依赖画布尺寸，避免切图时下一张沿用上一张的尺寸、越切越小。
+        // 精度保持默认的 INEXACT：只缩小不拉伸，接口没给宽高时也不会被拉成屏幕比例
         val request = remember(picture.url, screenSize) {
             val decodeSize = decodeImageSize(picture.width, picture.height, screenSize)
             ImageRequest.Builder(context)
                 .data(picture.url)
                 .size(Size(decodeSize.width, decodeSize.height))
-                .precision(Precision.EXACT)
                 .build()
         }
         rememberAsyncImagePainter(model = request)

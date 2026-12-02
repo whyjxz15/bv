@@ -38,7 +38,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
@@ -68,9 +67,6 @@ private const val ArticleVideoItemKey = "article-video"
 
 /** 正文内容块的列表项 key：文字块与图片块按段落顺序交替 */
 private fun articleBlockKey(index: Int) = "article-block-$index"
-
-/** 列表底部的留白：滚到最后一项时把它一起露出来，提示"到底了" */
-private val ArticleBottomContentPadding = 40.dp
 
 /**
  * 一次焦点移动的目标。
@@ -116,6 +112,10 @@ fun ArticleDetailScreen(
     var isHorizontalFocusActive by remember(articleId) { mutableStateOf(false) }
     // 焦点落在正文上时界面上没有任何卡片被选中，右键改为进入头部互动区
     var isBodyFocused by remember(articleId) { mutableStateOf(false) }
+    // 页面里是否还有焦点：焦点被方向键搜索落空清掉后靠它发现，见 DetailFocusLossGuard
+    var pageFocused by remember(articleId) { mutableStateOf(false) }
+    // 最近一次上下键按的是不是下键：焦点丢了以后从哪一头交还
+    var downwardKey by remember(articleId) { mutableStateOf(false) }
     // 焦点所在的列表项下标：滚动停下后把滑出视口的焦点拉回来（见下面的 LaunchedEffect）
     var focusedItemIndex by remember(articleId) { mutableStateOf<Int?>(null) }
 
@@ -196,8 +196,6 @@ fun ArticleDetailScreen(
     val textBlockFocusRequesters = remember(contentBlocks) {
         List(contentBlocks.size) { FocusRequester() }
     }
-    // 滚到页面最后一项时把列表底部留白一起露出来，否则内容底边正好贴住视口，看起来像还有内容
-    val bottomPaddingPx = with(LocalDensity.current) { ArticleBottomContentPadding.toPx() }
     // 充电卡片占用一个列表项，正文块与视频卡的列表下标都要顺延
     val chargeItemOffset = if (article?.blocked != null) 1 else 0
     val videoItemIndex = chargeItemOffset + contentBlocks.size
@@ -404,16 +402,12 @@ fun ArticleDetailScreen(
         else -> FocusTarget(firstActionFocusRequester, itemIndex = -1)
     }
 
-    /** 下移目标：下一块 → 视频卡；没有下一项时返回 null（消费掉按键，保持焦点） */
+    /** 下移目标：下一块 → 视频卡；没有下一项时返回 null，下键落空后由列表滚出底部留白 */
     fun downTarget(blockIndex: Int): FocusTarget? = when {
         blockIndex + 1 < contentBlocks.size -> blockTarget(blockIndex + 1, preferLast = false)
         article?.video != null -> FocusTarget(videoFocusRequester, chargeItemOffset + contentBlocks.size)
         else -> null
     }
-
-    /** 这一块之后还有没有内容：没有的话按键到底要露出底部留白 */
-    fun hasContentAfter(blockIndex: Int): Boolean =
-        blockIndex + 1 < contentBlocks.size || article?.video != null
 
     /** 视频卡的上移目标：最后一块 → 充电卡片 → 头部互动区 */
     fun videoUpTarget(): FocusTarget? = when {
@@ -448,26 +442,24 @@ fun ArticleDetailScreen(
     /**
      * 正文块（整段文字、单张长图）的上下键：先在本块内滚动看全，滚到边界再换项。
      *
-     * 上下键到边界时要显式交给相邻项：留给默认焦点搜索会落空并丢掉焦点。
+     * 上下键到边界时要显式交给相邻项。已经是页面最后一项（[downTarget] 为 null）时放回默认阶段：
+     * 这一下落空后由 [DetailFocusLossGuard] 交还焦点，并把底部留白滚出来。
      */
     fun handleBlockKey(blockIndex: Int, event: KeyEvent): Boolean = handleDetailScrollKey(
         event = event,
         listState = listState,
         scope = scope,
         itemKey = articleBlockKey(blockIndex),
-        // 页面最后一项还要把底部留白一起滚出来，提示"到底了"
-        endPaddingPx = if (hasContentAfter(blockIndex)) 0f else bottomPaddingPx,
         onUpAtTop = {
             scope.launch { focusItem(upTarget(blockIndex), direction = -1) }
         },
         onDownAtBottom = {
             val target = downTarget(blockIndex)
-            scope.launch {
-                if (target != null) {
-                    focusItem(target, direction = 1)
-                } else {
-                    listState.animateDetailScrollBy(bottomPaddingPx)
-                }
+            if (target != null) {
+                scope.launch { focusItem(target, direction = 1) }
+            } else {
+                // 已经是页面最后一项：把这一项没露全的部分和底部留白滚出来
+                scope.launch { listState.revealEndPadding() }
             }
         }
     )
@@ -491,11 +483,31 @@ fun ArticleDetailScreen(
         }
     }
 
+    // 焦点兜底：方向键的焦点搜索一旦落空，Compose/平台会把焦点清掉，之后整页方向键、确认键都失灵。
+    // 这里盯住页面焦点，发现没了就把焦点交还给视口里的内容；刚才按的是下键时顺手把底部留白滚出来。
+    DetailFocusLossGuard(
+        pageFocused = pageFocused,
+        listState = listState,
+        blocked = showComments || showShare || imageIndex != null || chargeUrl != null,
+        isDownward = { downwardKey },
+        onRestore = { fromBottom ->
+            isHorizontalFocusActive = false
+            isBodyFocused = false
+            restoreListFocus(listState, latestItemFocus.value, fromBottom)
+        }
+    )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onFocusChanged { pageFocused = it.hasFocus }
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                // 记下上下键方向：焦点被清掉后靠它决定从哪一头交还
+                when (event.key) {
+                    Key.DirectionDown -> downwardKey = true
+                    Key.DirectionUp -> downwardKey = false
+                }
                 when (event.key) {
                     // 菜单键：显示评论
                     Key.Menu -> {
@@ -593,7 +605,7 @@ fun ArticleDetailScreen(
                         contentPadding = PaddingValues(
                             start = 48.dp,
                             end = 48.dp,
-                            bottom = ArticleBottomContentPadding
+                            bottom = DetailBottomContentPadding
                         )
                     ) {
                         article?.blocked?.let { blocked ->
@@ -671,6 +683,14 @@ fun ArticleDetailScreen(
                                         // 宫格里一行一张图，靠默认焦点搜索移动（滚动由 DetailBringIntoViewSpec 补足）
                                         onPreviewKey = { event ->
                                             if (block.count == 1) handleBlockKey(blockIndex, event) else false
+                                        },
+                                        // 宫格是页面最后一项：最后一行再按下键时露出底部留白
+                                        lastRowModifier = if (
+                                            blockIndex == contentBlocks.lastIndex && article?.video == null
+                                        ) {
+                                            Modifier.revealListEndOnDown(listState, scope)
+                                        } else {
+                                            Modifier
                                         }
                                     )
                                 }
@@ -688,25 +708,12 @@ fun ArticleDetailScreen(
                                         }
                                         .onPreviewKeyEvent { event ->
                                             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                            when (event.key) {
-                                                Key.DirectionUp -> {
-                                                    scope.launch {
-                                                        focusItem(videoUpTarget(), direction = -1)
-                                                    }
-                                                    true
-                                                }
-
-                                                // 页面末尾：滚出底部留白提示到底，并保持焦点（不交给会落空的焦点搜索）
-                                                Key.DirectionDown -> {
-                                                    scope.launch {
-                                                        listState.animateDetailScrollBy(bottomPaddingPx)
-                                                    }
-                                                    true
-                                                }
-
-                                                else -> false
-                                            }
-                                        },
+                                            if (event.key != Key.DirectionUp) return@onPreviewKeyEvent false
+                                            scope.launch { focusItem(videoUpTarget(), direction = -1) }
+                                            true
+                                        }
+                                        // 视频卡在页面最后：再按下键露出底部留白
+                                        .revealListEndOnDown(listState, scope),
                                     onClick = {
                                         VideoInfoActivity.actionStart(context, video.aid)
                                     }
