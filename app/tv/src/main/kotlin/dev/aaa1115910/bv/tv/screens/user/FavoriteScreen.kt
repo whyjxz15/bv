@@ -332,7 +332,29 @@ fun FavoriteScreen(
                                     selectedIndex = index
                                     showDeleteConfirmDialog = true
                                 } else {
+<<<<<<< HEAD
                                     openDetail(history)
+=======
+                                    videoInfoRepository.setPreloadedVideoList(
+                                        items = favoriteViewModel.favorites,
+                                        currentAvid = history.avid,
+                                        preferListPlayback = true
+                                    )
+                                    if (history.jumpToSeason) {
+                                        SeasonInfoActivity.actionStart(
+                                            context = context,
+                                            epId = history.epId,
+                                            seasonId = history.seasonId,
+                                            proxyArea = ProxyArea.checkProxyArea(history.title)
+                                        )
+                                    } else {
+                                        VideoInfoActivity.actionStart(
+                                            context = context,
+                                            aid = history.avid,
+                                            proxyArea = ProxyArea.checkProxyArea(history.title)
+                                        )
+                                    }
+>>>>>>> 5a252710 (统一视频列表连播并隔离剧集播放上下文)
                                 }
                             },
                             onLongClick = {

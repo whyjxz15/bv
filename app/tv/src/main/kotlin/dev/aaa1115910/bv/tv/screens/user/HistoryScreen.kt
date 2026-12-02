@@ -121,7 +121,10 @@ fun HistoryScreen(
     }
 
     val openDetail: (VideoCardData) -> Unit = { video ->
-        videoInfoRepository.setPreloadedVideoList(historyViewModel.histories)
+        videoInfoRepository.setPreloadedVideoList(
+            items = historyViewModel.histories,
+            currentAvid = video.avid
+        )
         val proxyArea = ProxyArea.checkProxyArea(video.title)
         if (video.jumpToSeason) {
             SeasonInfoActivity.actionStart(
@@ -229,6 +232,7 @@ fun HistoryScreen(
                                 return@onPreviewKeyEvent true
                             }
                             false
+<<<<<<< HEAD
                         },
                     columns = GridCells.Fixed(4),
                     state = lazyGridState,
@@ -245,6 +249,86 @@ fun HistoryScreen(
                         items = historyViewModel.histories,
                         key = { _, history -> history.historyKid ?: history.hashCode() }
                     ) { index, history ->
+=======
+                        }
+                ),
+                columns = GridCells.Fixed(4),
+                state = lazyGridState,
+                contentPadding = PaddingValues(
+                    top = if (showPageTitle) 20.dp else 4.dp,
+                    bottom = 20.dp,
+                    start = 20.dp,
+                    end = 20.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(13.dp)
+            ) {
+                itemsIndexed(
+                    items = historyViewModel.histories,
+                    key = { _, history -> history.historyKid ?: history.hashCode() }
+                ) { index, history ->
+                    Box(
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SmallVideoCard(
+                            modifier = listFocusRestorer.firstItemModifier(index)
+                                .focusRequester(getFocusRequester(index)),
+                            data = history,
+                            onClick = {
+                                if (deleteMode) {
+                                    selectedVideo = history
+                                    selectedIndex = index
+                                    showDeleteConfirmDialog = true
+                                } else {
+                                    videoInfoRepository.setPreloadedVideoList(
+                                        items = historyViewModel.histories,
+                                        currentAvid = history.avid,
+                                        preferListPlayback = true
+                                    )
+                                    if (history.jumpToSeason) {
+                                        SeasonInfoActivity.actionStart(
+                                            context = context,
+                                            epId = history.epId,
+                                            seasonId = history.seasonId,
+                                            proxyArea = ProxyArea.checkProxyArea(history.title)
+                                        )
+                                    } else {
+                                        VideoInfoActivity.actionStart(
+                                            context = context,
+                                            aid = history.avid,
+                                            proxyArea = ProxyArea.checkProxyArea(history.title)
+                                        )
+                                    }
+                                }
+                            },
+                            onLongClick = {
+                                if (deleteMode) {
+                                    selectedIndex = index
+                                    showClearConfirmDialog = true
+                                } else {
+                                    menuAid = history.avid
+                                    menuUpId = history.upId
+                                    menuUpName = history.upName
+                                    menuUpFace = history.upFace
+                                    menuHistoryBusiness = history.historyBusiness
+                                    menuHistoryKid = history.historyKid ?: 0L
+                                    showVideoActionMenu = true
+                                }
+                            },
+                            onFocus = {
+                                currentIndex = index
+                                //预加载
+                                if (index + 12 > historyViewModel.histories.size) {
+                                    historyViewModel.update()
+                                }
+                            }
+                        )
+                    }
+                }
+
+                if (historyViewModel.histories.isEmpty() && historyViewModel.noMore) {
+                    item(span = { GridItemSpan(4) }) {
+>>>>>>> 5a252710 (统一视频列表连播并隔离剧集播放上下文)
                         Box(
                             contentAlignment = Alignment.Center
                         ) {

@@ -7,7 +7,11 @@ object AppConfiguration {
     const val jdk = 21
     private const val major = 0
     private const val minor = 3
+<<<<<<< HEAD
     private const val patch = 0
+=======
+    private const val patch = 14
+>>>>>>> 5a252710 (统一视频列表连播并隔离剧集播放上下文)
     private const val hotFix = 0
 
     @Suppress("KotlinConstantConditions")

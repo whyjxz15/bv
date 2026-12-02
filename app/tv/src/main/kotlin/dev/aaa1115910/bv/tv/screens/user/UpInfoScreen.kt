@@ -570,6 +570,7 @@ fun UpSpaceScreen(
                             onRetry = { userSpaceViewModel.load(UserSpaceTab.Dynamics) },
                             onFocused = { currentIndex = -1 }
                         )
+<<<<<<< HEAD
                     }
                 )
 
@@ -740,6 +741,32 @@ fun UpSpaceScreen(
                                             userSpaceViewModel.load(UserSpaceTab.Collections)
                                         }
                                     }
+=======
+                ),
+                columns = GridCells.Fixed(4),
+                contentPadding = PaddingValues(24.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
+                itemsIndexed(
+                    items = userSpaceViewModel.tvSpaceVideos,
+                    key = { index, video -> "$index-${video.stableItemKey()}" }
+                ) { index, video ->
+                    SmallVideoCard(
+                        modifier = listFocusRestorer.firstItemModifier(index),
+                        data = video,
+                        onClick = {
+                            if (!isLongPress) {
+                                videoInfoRepository.setPreloadedVideoList(
+                                    items = userSpaceViewModel.tvSpaceVideos,
+                                    currentAvid = video.avid,
+                                    preferListPlayback = true
+                                )
+                                VideoInfoActivity.actionStart(
+                                    context = context,
+                                    aid = video.avid,
+                                    proxyArea = ProxyArea.checkProxyArea(video.title)
+>>>>>>> 5a252710 (统一视频列表连播并隔离剧集播放上下文)
                                 )
                             }
                             itemsIndexed(
