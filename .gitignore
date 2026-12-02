@@ -21,3 +21,6 @@ signing.properties
 /app/default/
 .opencode
 .superpowers
+
+# 会话期对照用的上游源码克隆
+.refs/

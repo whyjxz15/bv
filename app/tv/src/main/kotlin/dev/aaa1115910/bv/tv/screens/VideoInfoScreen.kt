@@ -597,7 +597,7 @@ fun VideoInfoScreen(
                         context = context,
                         epId = epId,
                         proxyArea = proxyArea,
-                        autoPlay = fromPlayer,
+                        autoPlay = fromPlayer
                     )
                     context.finish()
                 }.onFailure {

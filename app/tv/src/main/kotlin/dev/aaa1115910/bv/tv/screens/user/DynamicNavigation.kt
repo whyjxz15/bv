@@ -36,7 +36,8 @@ fun openDynamic(
                             pubTime = item.author.pubTime
                         )
                     }
-                }
+                },
+                currentAvid = playVideo.aid
             )
             VideoInfoActivity.actionStart(
                 context = context,
