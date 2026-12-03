@@ -1,0 +1,53 @@
+name: Unit Tests
+
+on:
+  push:
+    branches:
+      - 'arena/**'
+  workflow_dispatch:
+
+concurrency:
+  group: unit-test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit-test:
+    name: Debug + Release Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # bili-api、bili-subtitle 是纯 JVM 模块（任务名 test）；
+      # app/shared、app/tv、player/* 是 Android 模块（testDebugUnitTest / testReleaseUnitTest）。
+      # --continue：一个失败也把其余跑完，结果一次看全。
+      - name: Run unit tests (JVM + Android debug/release)
+        run: ./gradlew test testDebugUnitTest testReleaseUnitTest --continue
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
