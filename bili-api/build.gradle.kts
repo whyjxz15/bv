@@ -46,4 +46,8 @@ tasks.test {
             "VideoPlayRepositoryTest"
         ).forEach { exclude("**/$it.class") }
     }
+    // BiliPlus 打的是第三方镜像站的实时接口，环境一变就时好时坏，CI 上跳过
+    if (System.getenv("CI") != null) {
+        exclude("**/BiliPlusHttpApiTest.class")
+    }
 }

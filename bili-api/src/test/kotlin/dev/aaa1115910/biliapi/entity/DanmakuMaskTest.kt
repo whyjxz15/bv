@@ -21,7 +21,7 @@ class DanmakuMaskTest {
         val maskFile = Any::class::class.java.getResource("/3540266_25_2.exp.webmask")!!
         val binary = File(maskFile.toURI()).readBytes()
         val mask = DanmakuMask.fromBinary(binary, DanmakuMaskType.WebMask)
-        val outputDir = File("/home/seele/Documents/output/webmask")
+        val outputDir = File(System.getProperty("java.io.tmpdir"), "mask-output/webmask")
         outputDir.mkdirs()
         mask.segments.forEachIndexed { index, danmakuMaskSegment ->
             val dir = File(outputDir, "$index")
@@ -47,7 +47,7 @@ class DanmakuMaskTest {
         val maskFile = Any::class::class.java.getResource("/3540266_25_2.exp.mobmask")!!
         val binary = File(maskFile.toURI()).readBytes()
         val mask = DanmakuMask.fromBinary(binary, DanmakuMaskType.MobMask)
-        val outputDir = File("/home/seele/Documents/output/mobmask")
+        val outputDir = File(System.getProperty("java.io.tmpdir"), "mask-output/mobmask")
         outputDir.mkdirs()
         mask.segments.forEachIndexed { index, danmakuMaskSegment ->
             val dir = File(outputDir, "$index")
