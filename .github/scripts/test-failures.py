@@ -24,10 +24,13 @@ def main() -> int:
             if bad is None:
                 continue
             name = f"{case.get('classname', '')}#{case.get('name', '')}"
-            msg = (bad.get("message") or "").strip().replace("\n", " ")[:300]
+            msg = (bad.get("message") or "").strip().replace("\n", " ")[:200]
             trace = (bad.text or "").strip().splitlines()
-            head = " | ".join(line.strip() for line in trace[:8])[:900]
-            out = f"{name} — {msg} ‖ {head}".replace("%", "%25")
+            head = " | ".join(line.strip() for line in trace[:4])[:400]
+            tail = " | ".join(line.strip() for line in trace[-6:])[:500]
+            # 从路径里带出变体名（.../build/test-results/testDebugUnitTest/TEST-*.xml）
+            variant = path.split("build/test-results/")[-1].split("/")[0]
+            out = f"[{variant}] {name} — {msg} ‖ {head} ‖ 尾:{tail}".replace("%", "%25")
             print(f"::error title=测试失败::{out}")
             shown += 1
     if shown == 0:
