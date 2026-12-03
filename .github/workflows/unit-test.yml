@@ -81,18 +81,8 @@ jobs:
           ./gradlew :bili-api:test :bili-subtitle:test testDebugUnitTest testReleaseUnitTest -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --continue 2>&1 | tee gradle-output.log
           status=$?
           if [ "$status" -ne 0 ]; then
-            # 注解有数量上限，最要紧的先发：失败任务名 → class 文件诊断 → 日志头尾 → 失败用例
-            grep -E "Execution failed for task|tests completed" gradle-output.log | head -12 | while IFS= read -r line; do
-              echo "::error title=失败任务::${line}"
-            done
-            FOUND=$(find app/tv/build/classes -name "DynamicUserActionManager.class" -o -name "FullscreenImageViewerKt.class" 2>/dev/null | tr '\n' ' ')
-            if [ -n "$FOUND" ]; then
-              echo "::error title=class文件存在::${FOUND}"
-            else
-              echo "::error title=class文件缺失::app/tv/build/classes 下没找到 DynamicUserActionManager.class / FullscreenImageViewerKt.class"
-            fi
-            python3 .github/scripts/tail-annotation.py gradle-output.log "unit tests"
-            python3 .github/scripts/test-failures.py
+            # 注解每步只保留约 10 条：第 1 条总览必须包含全部关键信息，脚本内部已排序
+            python3 .github/scripts/test-failures.py gradle-output.log || true
           fi
           exit "$status"
 
