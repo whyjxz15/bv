@@ -66,13 +66,15 @@ jobs:
 
       # bili-api、bili-subtitle 是纯 JVM 模块（任务名 test）；
       # app/shared、app/tv、player/* 是 Android 模块（testDebugUnitTest / testReleaseUnitTest）。
+      # AGP 9 默认只为被测构建类型（debug）建单测任务，release 的任务要显式恢复：
+      # -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false（AGP 9.4.1 实测有效）。
       # --continue：一个失败也把其余跑完，结果一次看全。
       - name: Run unit tests (JVM + Android debug/release)
         shell: bash
         run: |
           set +e
           set -o pipefail
-          ./gradlew test testDebugUnitTest testReleaseUnitTest --continue 2>&1 | tee gradle-output.log
+          ./gradlew test testDebugUnitTest testReleaseUnitTest -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --continue 2>&1 | tee gradle-output.log
           status=$?
           if [ "$status" -ne 0 ]; then
             python3 .github/scripts/tail-annotation.py gradle-output.log "unit tests"
