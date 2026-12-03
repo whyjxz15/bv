@@ -38,15 +38,27 @@ jobs:
       # bili-api、bili-subtitle 是纯 JVM 模块（任务名 test）；
       # app/shared、app/tv、player/* 是 Android 模块（testDebugUnitTest / testReleaseUnitTest）。
       # --continue：一个失败也把其余跑完，结果一次看全。
+      # 失败时把 Gradle 报错行写成 ::error 注解（注解可经 REST API 读取）。
       - name: Run unit tests (JVM + Android debug/release)
-        run: ./gradlew test testDebugUnitTest testReleaseUnitTest --continue
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew test testDebugUnitTest testReleaseUnitTest --continue 2>&1 | tee gradle-output.log
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            grep -nE 'FAILURE:|What went wrong|Task .* not found|Could not |Caused by:|error:|e: file' gradle-output.log | tail -n 40 | while IFS= read -r line; do
+              echo "::error title=Gradle::${line}"
+            done
+          fi
+          exit "$status"
 
       - name: Upload test reports
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-reports
+          name: test-output
           path: |
+            gradle-output.log
             **/build/reports/tests/**
             **/build/test-results/**
           if-no-files-found: ignore
