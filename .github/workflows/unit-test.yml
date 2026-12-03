@@ -31,6 +31,10 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
+        with:
+          # Actions 缓存服务出现过故障（保存/恢复 400/500），损坏的缓存会带来
+          # NoClassDefFoundError 这类假失败；先关缓存跑干净，确认后再开。
+          cache-disabled: true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew

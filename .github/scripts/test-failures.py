@@ -24,9 +24,11 @@ def main() -> int:
             if bad is None:
                 continue
             name = f"{case.get('classname', '')}#{case.get('name', '')}"
-            msg = (bad.get("message") or (bad.text or "")).strip().replace("\n", " ")[:400]
-            msg = msg.replace("%", "%25")
-            print(f"::error title=测试失败::{name} — {msg}")
+            msg = (bad.get("message") or "").strip().replace("\n", " ")[:300]
+            trace = (bad.text or "").strip().splitlines()
+            head = " | ".join(line.strip() for line in trace[:8])[:900]
+            out = f"{name} — {msg} ‖ {head}".replace("%", "%25")
+            print(f"::error title=测试失败::{out}")
             shown += 1
     if shown == 0:
         print("::error title=测试失败::测试结果 XML 里没有失败用例（可能编译阶段就挂了）")
