@@ -74,10 +74,11 @@ jobs:
         run: |
           set +e
           set -o pipefail
-          ./gradlew test testDebugUnitTest testReleaseUnitTest -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --continue 2>&1 | tee gradle-output.log
+          ./gradlew :bili-api:test :bili-subtitle:test testDebugUnitTest testReleaseUnitTest -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --continue 2>&1 | tee gradle-output.log
           status=$?
           if [ "$status" -ne 0 ]; then
             python3 .github/scripts/tail-annotation.py gradle-output.log "unit tests"
+            python3 .github/scripts/test-failures.py
           fi
           exit "$status"
 
