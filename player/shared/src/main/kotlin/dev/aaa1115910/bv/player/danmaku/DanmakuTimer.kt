@@ -134,8 +134,8 @@ internal class DanmakuTimer {
         /** 超过该偏差说明时间轴真的跳了（例如跳过静音、长时间卡顿后恢复），直接对齐更接近画面 */
         const val HARD_RESYNC_THRESHOLD_MS = 500.0
 
-        /** 偏差超过该值才开始纠偏：远小于肉眼可察觉的程度 */
-        const val TRIM_ENTER_DRIFT_MS = 300.0
+        /** 偏差超过该值才开始纠偏：远小于肉眼可察觉的程度（类头文档写明 150ms，测试契约 <155ms） */
+        const val TRIM_ENTER_DRIFT_MS = 150.0
 
         /** 偏差收敛到该值以下就结束纠偏，滞回下界，避免在阈值附近反复进出校正 */
         const val TRIM_EXIT_DRIFT_MS = 50.0
