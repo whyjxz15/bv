@@ -35,10 +35,33 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      # 分诊 1：wrapper 下载 + JVM 能不能起
+      - name: Diag 1 - gradle version
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --version 2>&1 | tee diag1-version.log
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            python3 .github/scripts/tail-annotation.py diag1-version.log "gradlew --version"
+          fi
+          exit "$status"
+
+      # 分诊 2：settings/插件/模块配置能不能过
+      - name: Diag 2 - gradle help
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew help -q 2>&1 | tee diag2-help.log
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            python3 .github/scripts/tail-annotation.py diag2-help.log "gradlew help"
+          fi
+          exit "$status"
+
       # bili-api、bili-subtitle 是纯 JVM 模块（任务名 test）；
       # app/shared、app/tv、player/* 是 Android 模块（testDebugUnitTest / testReleaseUnitTest）。
       # --continue：一个失败也把其余跑完，结果一次看全。
-      # 失败时把 Gradle 报错行写成 ::error 注解（注解可经 REST API 读取）。
       - name: Run unit tests (JVM + Android debug/release)
         shell: bash
         run: |
@@ -46,18 +69,18 @@ jobs:
           ./gradlew test testDebugUnitTest testReleaseUnitTest --continue 2>&1 | tee gradle-output.log
           status=$?
           if [ "$status" -ne 0 ]; then
-            grep -nE 'FAILURE:|What went wrong|Task .* not found|Could not |Caused by:|error:|e: file' gradle-output.log | tail -n 40 | while IFS= read -r line; do
-              echo "::error title=Gradle::${line}"
-            done
+            python3 .github/scripts/tail-annotation.py gradle-output.log "unit tests"
           fi
           exit "$status"
 
-      - name: Upload test reports
+      - name: Upload output logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-output
           path: |
+            diag1-version.log
+            diag2-help.log
             gradle-output.log
             **/build/reports/tests/**
             **/build/test-results/**
