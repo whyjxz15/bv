@@ -1,5 +1,6 @@
 package dev.aaa1115910.biliapi.http
 
+import dev.aaa1115910.biliapi.skipUnlessLiveApiUsable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
@@ -16,14 +17,23 @@ class BiliPassportHttpApiTest {
 
     @Test
     fun `request web qr login result`() {
-        val qrUrlResponse = runBlocking { BiliPassportHttpApi.getWebQRUrl() }
+        val qrUrlResponse = runCatching { runBlocking { BiliPassportHttpApi.getWebQRUrl() } }
+            .getOrElse { e ->
+                skipUnlessLiveApiUsable(e)
+                throw e
+            }
         val url = qrUrlResponse.data?.url
         val key = qrUrlResponse.data?.qrcodeKey
         println("qr url: $url")
         println("qr key: $key")
         var loop = true
         while (loop) {
-            val (loginResponse, cookies) = runBlocking { BiliPassportHttpApi.loginWithWebQR(key!!) }
+            val (loginResponse, cookies) = runCatching {
+                runBlocking { BiliPassportHttpApi.loginWithWebQR(key!!) }
+            }.getOrElse { e ->
+                skipUnlessLiveApiUsable(e)
+                throw e
+            }
             when (val result = loginResponse.data?.code) {
                 0 -> {
                     loop = false

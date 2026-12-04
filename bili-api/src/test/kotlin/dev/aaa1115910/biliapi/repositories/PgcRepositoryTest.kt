@@ -15,6 +15,7 @@ import dev.aaa1115910.biliapi.entity.pgc.index.SeasonVersion
 import dev.aaa1115910.biliapi.entity.pgc.index.SpokenLanguage
 import dev.aaa1115910.biliapi.entity.pgc.index.Style
 import dev.aaa1115910.biliapi.entity.pgc.index.Year
+import dev.aaa1115910.biliapi.skipUnlessLiveApiUsable
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 
@@ -37,10 +38,15 @@ class PgcRepositoryTest {
         runBlocking {
             PgcType.entries.forEach { pgcType ->
                 println("pgcType: $pgcType")
-                val data = pgcRepository.getFeed(
-                    pgcType = pgcType,
-                    cursor = 0
-                )
+                val data = runCatching {
+                    pgcRepository.getFeed(
+                        pgcType = pgcType,
+                        cursor = 0
+                    )
+                }.getOrElse { e ->
+                    skipUnlessLiveApiUsable(e)
+                    throw e
+                }
                 println(data)
             }
         }
