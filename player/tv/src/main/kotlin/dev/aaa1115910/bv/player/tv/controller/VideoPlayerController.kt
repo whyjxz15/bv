@@ -409,10 +409,10 @@ fun VideoPlayerController(
                         }
                         logger.info { "[${it.key} press]" }
 
-                        // 双击下键（300ms 内连按两次）呼出推荐列表；单击立即显示控制栏，不再等待双击判定
+                        // 双击下键（700ms 内连按两次）呼出推荐列表；单击立即显示控制栏，不再等待双击判定
                         val isLive = videoPlayerConfigData.isLive
                         val currentTime = System.currentTimeMillis()
-                        val isDoublePress = lastPressDown != 0L && currentTime - lastPressDown < 300
+                        val isDoublePress = lastPressDown != 0L && currentTime - lastPressDown < 700
                         lastPressDown = currentTime
 
                         doublePressDownJob?.cancel()
@@ -430,9 +430,9 @@ fun VideoPlayerController(
                         } else if (!relatedShown) {
                             // 单击：立即显示控制栏
                             showInfo = true
-                            // 300ms 窗口内若有第二击会转为双击处理；窗口结束清零避免三击误判
+                            // 700ms 窗口内若有第二击会转为双击处理；窗口结束清零避免三击误判
                             doublePressDownJob = scope.launch(Dispatchers.Main) {
-                                delay(300)
+                                delay(700)
                                 lastPressDown = 0L
                             }
                         }
