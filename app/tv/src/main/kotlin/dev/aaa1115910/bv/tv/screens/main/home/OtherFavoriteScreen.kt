@@ -204,7 +204,10 @@ fun OtherFavoriteScreen(
                                 },
                                 data = video,
                                 onClick = {
-                                    videoInfoRepository.setPreloadedVideoList(viewModel.contentVideos)
+                                    videoInfoRepository.setPreloadedVideoList(
+                                        items = viewModel.contentVideos,
+                                        currentAvid = video.avid
+                                    )
                                     val proxyArea = ProxyArea.checkProxyArea(video.title)
                                     if (video.jumpToSeason) {
                                         SeasonInfoActivity.actionStart(

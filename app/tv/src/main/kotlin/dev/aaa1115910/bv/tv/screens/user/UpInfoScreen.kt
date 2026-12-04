@@ -621,7 +621,10 @@ fun UpSpaceScreen(
                                 data = video,
                                 onClick = {
                                     if (!isLongPress) {
-                                        videoInfoRepository.setPreloadedVideoList(userSpaceViewModel.tvSpaceArchives)
+                                        videoInfoRepository.setPreloadedVideoList(
+                                            items = userSpaceViewModel.tvSpaceArchives,
+                                            currentAvid = video.avid
+                                        )
                                         VideoInfoActivity.actionStart(
                                             context = context,
                                             aid = video.avid,
@@ -679,7 +682,10 @@ fun UpSpaceScreen(
                                 data = video,
                                 onClick = {
                                     if (!isLongPress) {
-                                        videoInfoRepository.setPreloadedVideoList(userSpaceViewModel.tvSpaceVideos)
+                                        videoInfoRepository.setPreloadedVideoList(
+                                            items = userSpaceViewModel.tvSpaceVideos,
+                                            currentAvid = video.avid
+                                        )
                                         VideoInfoActivity.actionStart(
                                             context = context,
                                             aid = video.avid,

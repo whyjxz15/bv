@@ -3,6 +3,7 @@ package dev.aaa1115910.bv.repository
 import dev.aaa1115910.biliapi.entity.live.LiveRoomItem
 import dev.aaa1115910.biliapi.entity.video.Tag
 import dev.aaa1115910.bv.entity.carddata.VideoCardData
+import dev.aaa1115910.bv.player.entity.PlayMode
 import dev.aaa1115910.bv.player.entity.VideoListItem
 import org.koin.core.annotation.Single
 
@@ -15,18 +16,50 @@ data class InteractivePlaybackContext(
 class VideoInfoRepository {
     val videoList = mutableListOf<VideoListItem>()
     val relatedVideos = mutableListOf<VideoCardData>()
-    val preloadedVideoList = mutableListOf<VideoCardData>()
+    var preloadedVideoList: List<VideoCardData> = emptyList()
+        private set
     var description: String = ""
     var tags: List<Tag> = emptyList()
     var lastPreloadedVideoIndex = 0
+        private set
+    var preferPreloadedVideoListPlayback = false
+        private set
     var interactivePlaybackContext: InteractivePlaybackContext? = null
 
     val preloadedLiveRoomList = mutableListOf<LiveRoomItem>()
     var lastPreloadedRoomIndex = 0
 
-    fun setPreloadedVideoList(items: List<VideoCardData>) {
-        preloadedVideoList.clear()
-        preloadedVideoList.addAll(items.distinctBy { it.avid })
+    // 视频列表入口默认沿来源列表连播，必须提供当前卡片以定位游标。
+    fun setPreloadedVideoList(
+        items: List<VideoCardData>,
+        currentAvid: Long,
+        preferListPlayback: Boolean = true,
+    ) {
+        preloadedVideoList = items.distinctBy { it.avid }
+        preferPreloadedVideoListPlayback = preferListPlayback && preloadedVideoList.isNotEmpty()
+        lastPreloadedVideoIndex = preloadedVideoList.indexOfFirst { it.avid == currentAvid }
+            .takeIf { it >= 0 }
+            ?: 0
+    }
+
+    fun clearPreloadedVideoList() {
+        preloadedVideoList = emptyList()
+        lastPreloadedVideoIndex = 0
+        preferPreloadedVideoListPlayback = false
+    }
+
+    fun finishPreloadedVideoListPlayback() {
+        preferPreloadedVideoListPlayback = false
+    }
+
+    fun resolvePlayModeForPreloadedList(currentPlayMode: PlayMode): PlayMode {
+        if (!preferPreloadedVideoListPlayback || preloadedVideoList.isEmpty()) return currentPlayMode
+
+        return when (currentPlayMode) {
+            PlayMode.PartAndEpisode -> PlayMode.ListOrder
+            PlayMode.PartAndEpisodeReverse -> PlayMode.ListOrderReverse
+            else -> currentPlayMode
+        }
     }
 
     fun resolveLastPreloadedVideoIndex(avid: Long): Int {

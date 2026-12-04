@@ -138,7 +138,10 @@ fun FavoriteScreen(
     }
 
     val openDetail: (VideoCardData) -> Unit = { video ->
-        videoInfoRepository.setPreloadedVideoList(favoriteViewModel.favorites)
+        videoInfoRepository.setPreloadedVideoList(
+            items = favoriteViewModel.favorites,
+            currentAvid = video.avid
+        )
         val proxyArea = ProxyArea.checkProxyArea(video.title)
         if (video.jumpToSeason) {
             SeasonInfoActivity.actionStart(

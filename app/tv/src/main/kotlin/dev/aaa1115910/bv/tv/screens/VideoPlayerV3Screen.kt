@@ -132,6 +132,7 @@ private data class VideoPlayerScreenPrefsSnapshot(
     val seekBackwardStep: Int,
     val showBottomProgressBar: Boolean,
     val playerDoubleBackToExit: Boolean,
+    val playerAutoFocusControllerOnDown: Boolean,
     val portraitVideoFixMode: PortraitVideoFixMode,
     val exitWhenAllPlayed: Boolean,
     val longPressAction: Int,
@@ -163,6 +164,7 @@ fun VideoPlayerV3Screen(
             seekBackwardStep = Prefs.playerSeekBackwardStep,
             showBottomProgressBar = Prefs.playerShowBottomProgressBar,
             playerDoubleBackToExit = Prefs.playerDoubleBackToExit,
+            playerAutoFocusControllerOnDown = Prefs.playerAutoFocusControllerOnDown,
             portraitVideoFixMode = Prefs.portraitVideoFixMode,
             exitWhenAllPlayed = Prefs.playerExitWhenAllIsPlayed,
             longPressAction = Prefs.playerLongPressAction,
@@ -362,6 +364,7 @@ fun VideoPlayerV3Screen(
 
     val exitPlayer = {
         playerViewModel.dismissInteractiveOptionDialog()
+        playerViewModel.finishPreloadedVideoListPlayback()
         Prefs.currentPlaySpeed = prefsSnapshot.defaultPlaySpeed
         PlayedAidsCache.clear()
         (context as Activity).finish()
@@ -456,7 +459,8 @@ fun VideoPlayerV3Screen(
             audioBalanceLevel = audioBalanceLevel,
             hasAudioLoudness = playerViewModel.hasAudioLoudness,
             longPressAction = prefsSnapshot.longPressAction,
-            longPressSpeed = prefsSnapshot.longPressSpeed
+            longPressSpeed = prefsSnapshot.longPressSpeed,
+            autoFocusControllerOnDown = prefsSnapshot.playerAutoFocusControllerOnDown,
         ),
         LocalVideoPlayerDanmakuMasksData provides VideoPlayerDanmakuMasksData(
             danmakuMasks = playerViewModel.danmakuMasks,
@@ -623,12 +627,12 @@ fun VideoPlayerV3Screen(
                     // 找出预加载列表的下一个
                     val preloaded = playerViewModel.preloadedVideoList
                     val preloadIndex = playerViewModel.resolveLastPreloadedVideoIndex()
-                    val nextPreloaded = if (!playerViewModel.fromSeason && preloadIndex >= 0 && preloadIndex + 1 < preloaded.size) {
+                    val nextPreloaded = if (preloadIndex >= 0 && preloadIndex + 1 < preloaded.size) {
                         preloaded[preloadIndex + 1]
                     } else null
 
                     // 找出预加载列表的上一个（逆序模式用）
-                    val prevPreloaded = if (!playerViewModel.fromSeason && preloadIndex > 0) {
+                    val prevPreloaded = if (preloadIndex > 0) {
                         preloaded[preloadIndex - 1]
                     } else null
 
@@ -645,13 +649,21 @@ fun VideoPlayerV3Screen(
                                 } else if (strategy == NextVideoStrategy.PartAndEpisode) {
                                     if (nextEp != null) { nextVideo = nextEp; break }
                                 } else if (strategy == NextVideoStrategy.PreloadedVideoList) {
-                                    if (nextPreloaded != null) { nextVideo = nextPreloaded; break }
+                                    if (nextPreloaded != null) {
+                                        playerViewModel.resolveLastPreloadedVideoIndex(nextPreloaded.avid)
+                                        nextVideo = nextPreloaded
+                                        break
+                                    }
                                 } else if (strategy == NextVideoStrategy.RelatedVideo) {
                                     if (nextRelatedVideo != null) { nextVideo = nextRelatedVideo; break }
                                 } else if (strategy == NextVideoStrategy.PartAndEpisodeReverse) {
                                     if (prevEp != null) { nextVideo = prevEp; break }
                                 } else if (strategy == NextVideoStrategy.PreloadedVideoListReverse) {
-                                    if (prevPreloaded != null) { nextVideo = prevPreloaded; break }
+                                    if (prevPreloaded != null) {
+                                        playerViewModel.resolveLastPreloadedVideoIndex(prevPreloaded.avid)
+                                        nextVideo = prevPreloaded
+                                        break
+                                    }
                                 }
                             }
                         }
@@ -717,12 +729,13 @@ fun VideoPlayerV3Screen(
                                 is VideoCardData -> {
                                     // 推荐视频卡片：跳转到视频详情（再进入播放器）
                                     PlayedAidsCache.markPlayed(nextVideo.avid)
-                                    if (nextVideo.jumpToSeason) {
+                                    if (nextVideo.jumpToSeason && nextVideo.epId != null && nextVideo.seasonId != null) {
                                         SeasonInfoActivity.actionStart(
                                             context = context,
                                             epId = nextVideo.epId!!,
                                             seasonId = nextVideo.seasonId!!,
-                                            proxyArea = ProxyArea.checkProxyArea(nextVideo.title)
+                                            proxyArea = ProxyArea.checkProxyArea(nextVideo.title),
+                                            autoPlay = true,
                                         )
                                     } else {
                                         VideoInfoActivity.actionStart(
@@ -765,6 +778,7 @@ fun VideoPlayerV3Screen(
                                     Prefs.currentPlaySpeed = prefsSnapshot.defaultPlaySpeed
                                     // 自动退出时也清空缓存
                                     PlayedAidsCache.clear()
+                                    playerViewModel.finishPreloadedVideoListPlayback()
                                     (context as Activity).finish()
                                 }
                             } catch (_: Exception) {
@@ -1220,7 +1234,8 @@ fun VideoPlayerV3Screen(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth(),
-                visible = playerViewModel.showRelatedVideos && !playerViewModel.isLive && !playerViewModel.fromSeason,
+                visible = playerViewModel.showRelatedVideos && !playerViewModel.isLive &&
+                    (!playerViewModel.fromSeason || playerViewModel.preloadedVideoList.isNotEmpty()),
                 enter = expandVertically(),
                 exit = shrinkVertically(),
                 label = "RelatedVideosForPlayer"

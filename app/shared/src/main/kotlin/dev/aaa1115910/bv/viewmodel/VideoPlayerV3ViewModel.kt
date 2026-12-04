@@ -547,16 +547,12 @@ class VideoPlayerV3ViewModel(
         }
         epid?.let { this.epid = it }
         seasonId?.let { this.seasonId = it }
-        if (fromSeason && currentPlayMode in listOf(PlayMode.ListOrder, PlayMode.ListOrderReverse, PlayMode.RelatedVideo)) {
+        currentPlayMode = videoInfoRepository.resolvePlayModeForPreloadedList(currentPlayMode)
+        if (currentPlayMode in listOf(PlayMode.ListOrder, PlayMode.ListOrderReverse) && preloadedVideoList.isEmpty()) {
             currentPlayMode = PlayMode.PartAndEpisode
         }
-        if (!fromSeason) {
-            if (currentPlayMode in listOf(PlayMode.ListOrder, PlayMode.ListOrderReverse) && preloadedVideoList.isEmpty()) {
-                currentPlayMode = PlayMode.PartAndEpisode
-            }
-            if (currentPlayMode == PlayMode.RelatedVideo && relatedVideos.isEmpty()) {
-                currentPlayMode = PlayMode.PartAndEpisode
-            }
+        if (currentPlayMode == PlayMode.RelatedVideo && (fromSeason || relatedVideos.isEmpty())) {
+            currentPlayMode = PlayMode.PartAndEpisode
         }
         cancelPlayUrlAutoRefresh("new_media")
         viewModelScope.launch(Dispatchers.Default) {
@@ -1678,6 +1674,10 @@ class VideoPlayerV3ViewModel(
         }.onFailure {
             logger.fWarn { "Load video shot failed: ${it.stackTraceToString()}" }
         }
+    }
+
+    fun finishPreloadedVideoListPlayback() {
+        videoInfoRepository.finishPreloadedVideoListPlayback()
     }
 
     // 这个方法当时只适配了移动端逻辑，TV端比较复杂，另外写了一份

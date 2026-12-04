@@ -499,9 +499,11 @@ fun VideoInfoScreen(
                             SeasonInfoActivity.actionStart(
                                 context = context,
                                 seasonId = seasonId,
-                                proxyArea = proxyArea
+                                proxyArea = proxyArea,
+                                autoPlay = fromPlayer,
                             )
                             context.finish()
+                            return@launch
                         }
                     }.onFailure {
                         logger.fWarn { "Redirect failed: ${it.stackTraceToString()}" }
@@ -546,7 +548,8 @@ fun VideoInfoScreen(
                             SeasonInfoActivity.actionStart(
                                 context = context,
                                 seasonId = seasonId,
-                                proxyArea = ProxyArea.HongKong
+                                proxyArea = ProxyArea.HongKong,
+                                autoPlay = fromPlayer,
                             )
                             context.finish()
                         } ?: let {
@@ -593,7 +596,8 @@ fun VideoInfoScreen(
                     SeasonInfoActivity.actionStart(
                         context = context,
                         epId = epId,
-                        proxyArea = proxyArea
+                        proxyArea = proxyArea,
+                        autoPlay = fromPlayer
                     )
                     context.finish()
                 }.onFailure {
@@ -1075,6 +1079,10 @@ fun VideoInfoScreen(
                                 videos = videoDetailViewModel.relatedVideos,
                                 showMore = {},
                                 onOpenSeasonInfo = { videoData ->
+                                    videoInfoRepository.setPreloadedVideoList(
+                                        items = videoDetailViewModel.relatedVideos,
+                                        currentAvid = videoData.avid,
+                                    )
                                     SeasonInfoActivity.actionStart(
                                         context = context,
                                         epId = videoData.epId!!,
@@ -1082,6 +1090,10 @@ fun VideoInfoScreen(
                                     )
                                 },
                                 onOpenVideoInfo = { videoData ->
+                                    videoInfoRepository.setPreloadedVideoList(
+                                        items = videoDetailViewModel.relatedVideos,
+                                        currentAvid = videoData.avid,
+                                    )
                                     VideoInfoActivity.actionStart(context, videoData.avid)
                                 }
                             )

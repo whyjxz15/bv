@@ -2,6 +2,7 @@ package dev.aaa1115910.biliapi.http
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 
@@ -14,6 +15,8 @@ class BiliPassportHttpApiTest {
         assertEquals(0, response.code)
     }
 
+    // 打真实 B 站接口且要轮询到二维码过期：CI 网络抖动会超时误报。联网手跑去掉此注解。
+    @Disabled("打真实 B 站接口，超时会误报失败；联网手跑去掉此注解")
     @Test
     fun `request web qr login result`() {
         val qrUrlResponse = runBlocking { BiliPassportHttpApi.getWebQRUrl() }
