@@ -4,20 +4,17 @@ import dev.aaa1115910.biliapi.BiliApiConstants
 import dev.aaa1115910.biliapi.http.BiliHttpClient
 import dev.aaa1115910.bv.BuildConfig
 import dev.aaa1115910.bv.network.entity.Release
-import dev.aaa1115910.bv.util.NetworkUtil
 import dev.aaa1115910.bv.util.Prefs
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.content.ProgressListener
-import io.ktor.client.plugins.onDownload
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
-import io.ktor.client.request.prepareRequest
-import io.ktor.client.request.url
-import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
-import io.ktor.util.cio.writeChannel
-import io.ktor.utils.io.copyAndClose
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -26,10 +23,18 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 object GithubApi {
-    private const val OWNER = "fantasytyx"
+    private const val OWNER = "whyjxz15"
     private const val REPO = "bv"
     private const val PROXY_URL = "https://ghfast.top/"
     private const val API_URL = "https://api.github.com"
+    private const val GITHUB_BASE = "https://github.com"
+
+    /**
+     * 发正式版时 CI 附带的版本清单（和 GitHub 接口返回的格式相同，只留用得到的字段）。
+     * 国内镜像只转发 github.com 上的文件、不转发 api.github.com，所以接口连不上时靠它经镜像检查更新。
+     */
+    private const val RELEASES_JSON_URL =
+        "$GITHUB_BASE/$OWNER/$REPO/releases/latest/download/releases.json"
 
     /** 分页拉取 release 的最大页数，避免服务端/代理异常时无限发包 */
     private const val MAX_RELEASE_PAGES = 3
@@ -38,6 +43,58 @@ object GithubApi {
     private val isDebug get() = BuildConfig.DEBUG
     private val isAlpha get() = Prefs.updateAlpha
     private val logger = KotlinLogging.logger("GithubApi")
+
+    /**
+     * 检查更新的并发源：GitHub 接口 + 各国内镜像上的版本清单，**谁先成功用谁**
+     * （blbl `ApkUpdater.fetchLatestUpdate` 形态，待定 19③）。
+     * 镜像清单是全量快照，接口源只取第一页、后续页仍走 [getReleases] 分页。
+     */
+    internal fun checkUpdateSources(): List<String> =
+        listOf("$API_URL/repos/$OWNER/$REPO/releases?per_page=30&page=1") +
+            UpdateDownloader.mirrorCandidates(RELEASES_JSON_URL)
+
+    private class FetchedReleases(
+        val sourceUrl: String,
+        val releases: List<Release>
+    ) {
+        /** 接口源只有第一页；镜像上的版本清单是全量快照，不用再翻页。 */
+        val complete: Boolean get() = !sourceUrl.startsWith(API_URL)
+    }
+
+    private suspend fun fetchReleasesFirstSuccessful(): FetchedReleases = coroutineScope {
+        val urls = checkUpdateSources()
+        val results = Channel<Pair<String, Result<List<Release>>>>(urls.size)
+        val jobs = urls.map { url ->
+            launch { results.send(url to runCatching { fetchReleasesOnce(url) }) }
+        }
+        try {
+            var firstError: Throwable? = null
+            repeat(urls.size) {
+                val (url, result) = results.receive()
+                result.getOrNull()?.let { releases ->
+                    logger.info { "Update check via $url" }
+                    return@coroutineScope FetchedReleases(url, releases)
+                }
+                val error = result.exceptionOrNull()
+                logger.warn(error) { "Update source failed: $url" }
+                if (firstError == null) firstError = error
+            }
+            throw firstError ?: IllegalStateException("no update source available")
+        } finally {
+            jobs.forEach { it.cancel() }
+        }
+    }
+
+    private suspend fun fetchReleasesOnce(url: String): List<Release> {
+        val response = client.get(url) {
+            header("Accept", "application/vnd.github+json")
+            header("Cache-Control", "no-cache")
+        }.bodyAsText()
+        checkErrorMessage(response)
+        val releases = json.decodeFromString<List<Release>>(response)
+        check(releases.isNotEmpty()) { "暂无可用版本" }
+        return releases
+    }
 
     private suspend fun getReleases(
         owner: String = OWNER,
@@ -53,15 +110,6 @@ object GithubApi {
         return json.decodeFromString<List<Release>>(response)
     }
 
-    private suspend fun getLatestRelease(
-        owner: String = OWNER,
-        repo: String = REPO
-    ): Release {
-        val response = client.get("$API_URL/repos/$owner/$repo/releases/latest").bodyAsText()
-        checkErrorMessage(response)
-        return json.decodeFromString<Release>(response)
-    }
-
     suspend fun getLatestPreReleaseBuild(): Release {
         var release: Release? = null
         var page = 1
@@ -74,23 +122,19 @@ object GithubApi {
         return release ?: throw IllegalStateException("No pre-release found in $MAX_RELEASE_PAGES pages")
     }
 
-    suspend fun getLatestReleaseBuild(): Release = getLatestRelease()
+    suspend fun getLatestReleaseBuild(): Release =
+        fetchReleasesFirstSuccessful().releases.firstOrNull { !it.isPreRelease && !it.draft }
+            ?: throw IllegalStateException("暂无可用版本")
 
     suspend fun getLatestBuild(): Release {
-        val preRelease = if (isAlpha) {
-            try {
-                getLatestPreReleaseBuild()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // alpha 通道暂时没有 pre-release 时回退到正式 release，否则启动检查会一直失败
-                logger.warn(e) { "No pre-release build available, fallback to latest release" }
-                null
-            }
-        } else {
-            null
+        val fetched = fetchReleasesFirstSuccessful()
+        if (isAlpha) {
+            fetched.releases.firstOrNull { it.isPreRelease }?.let { return it }
+            // alpha 通道暂时没有 pre-release 时回退到正式 release，否则启动检查会一直失败
+            logger.warn { "No pre-release build available, fallback to latest release" }
         }
-        return preRelease ?: getLatestReleaseBuild()
+        return fetched.releases.firstOrNull { !it.isPreRelease && !it.draft }
+            ?: throw IllegalStateException("暂无可用版本")
     }
 
     /**
@@ -104,13 +148,10 @@ object GithubApi {
         currentVersionName: String
     ): List<Release> {
         val newerReleases = mutableListOf<Release>()
-        var page = 1
         var currentVersionInHistory = false
 
-        outer@ while (page <= MAX_RELEASE_PAGES) {
-            val releases = getReleases(page = page)
-            if (releases.isEmpty()) break
-
+        /** 逐条套用「找当前版本」规则；碰到当前或更旧的版本就停。返回是否已碰到。 */
+        fun consume(releases: List<Release>): Boolean {
             for (release in releases) {
                 if (isAlpha != release.isPreRelease) continue
 
@@ -122,11 +163,23 @@ object GithubApi {
                 if (revision < currentVersionCode || assetName.contains(currentVersionName)) {
                     currentVersionInHistory =
                         revision == currentVersionCode && assetName.contains(currentVersionName)
-                    break@outer
+                    return true
                 }
                 newerReleases.add(release)
             }
-            page++
+            return false
+        }
+
+        // 第一页走「接口 + 镜像版本清单同时查」竞速；镜像清单是全量快照就不再翻页
+        val firstPage = fetchReleasesFirstSuccessful()
+        if (!consume(firstPage.releases) && !firstPage.complete) {
+            var page = 2
+            while (page <= MAX_RELEASE_PAGES) {
+                val releases = getReleases(page = page)
+                if (releases.isEmpty()) break
+                if (consume(releases)) break
+                page++
+            }
         }
 
         // 当前版本不在发布历史中，只返回最新的一个版本
@@ -145,9 +198,8 @@ object GithubApi {
     }
 
     /**
-     * 下载更新文件
-     * 策略：大陆用户优先使用 ghfast.top 代理，非大陆用户优先使用直连
-     * 代理格式：https://ghfast.top/{原下载地址}
+     * 下载更新文件（待定 19④，blbl 形态）：
+     * GitHub 地址展开成镜像池 → 并发测速挑最快的源 → 4 段并发 Range 下载（不支持 Range 退回单连接）。
      */
     suspend fun downloadUpdate(
         release: Release,
@@ -158,67 +210,8 @@ object GithubApi {
             if (isDebug) release.assets.firstOrNull { it.name.contains("debug") }?.browserDownloadUrl
             else release.assets.firstOrNull { it.name.contains("alpha") || it.name.contains("release") }?.browserDownloadUrl
         downloadUrl ?: throw IllegalStateException("Didn't find download url")
-        val isMainlandChina = NetworkUtil.isMainlandChina()
-
-        if (isMainlandChina) {
-            // 先尝试代理
-            val proxyUrl = PROXY_URL + downloadUrl
-            val proxyResult = runCatching {
-                downloadFile(proxyUrl, file, downloadListener)
-            }
-            if (proxyResult.isSuccess) {
-                logger.info { "Download successful via proxy" }
-                return
-            }
-            logger.warn(proxyResult.exceptionOrNull()) { "Proxy download failed, trying direct connection" }
-
-            // 代理失败，使用直连
-            try {
-                downloadFile(downloadUrl, file, downloadListener)
-                logger.info { "Download successful via direct connection" }
-            } catch (e: Exception) {
-                logger.error(e) { "Direct download failed" }
-                throw e
-            }
-        } else {
-            // 先尝试直连
-            val directResult = runCatching {
-                downloadFile(downloadUrl, file, downloadListener)
-            }
-
-            if (directResult.isSuccess) {
-                logger.info { "Download successful via direct connection" }
-                return
-            }
-
-            logger.warn(directResult.exceptionOrNull()) { "Direct download failed, trying proxy" }
-
-            // 直连失败，使用代理
-            val proxyUrl = PROXY_URL + downloadUrl
-            logger.info { "Trying proxy: $proxyUrl" }
-            try {
-                downloadFile(proxyUrl, file, downloadListener)
-                logger.info { "Download successful via proxy" }
-            } catch (e: Exception) {
-                logger.error(e) { "Proxy download failed" }
-                throw e
-            }
-        }
-    }
-
-    /**
-     * 执行实际的文件下载
-     */
-    private suspend fun downloadFile(
-        url: String,
-        file: File,
-        downloadListener: ProgressListener
-    ) {
-        client.prepareRequest {
-            url(url)
-            onDownload(downloadListener)
-        }.execute { response ->
-            response.bodyAsChannel().copyAndClose(file.writeChannel())
+        UpdateDownloader.download(url = downloadUrl, target = file) { downloaded, total ->
+            downloadListener.onProgress(downloaded, total)
         }
     }
 
