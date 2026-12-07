@@ -85,6 +85,18 @@ def main() -> int:
     if tasks:
         parts.append("失败任务: " + ", ".join(tasks))
 
+    # 编译错误单独成条：沙箱取不到 Actions 日志（blob 域名不通），注解是唯一通道。
+    # Kotlin 的 e: 行和 javac 的 error: 行都在日志尾部附近，取最后 8 条就够定位。
+    compile_errs = [
+        line.strip()
+        for line in log.splitlines()
+        if line.startswith("e: ") or re.search(r"\berror: ", line)
+    ]
+    if compile_errs:
+        parts.append(
+            "编译错误: " + " ⏎ ".join(line[:300] for line in compile_errs[-8:])
+        )
+
     for d in sorted(dirs):
         t, bad, names = dirs[d]
         if bad == 0:

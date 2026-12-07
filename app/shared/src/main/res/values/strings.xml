@@ -819,4 +819,10 @@
     <string name="player_skip_tip_back_to_history">上次看到 %s 点击确认键跳转</string>
     <string name="player_skip_tip_go_to_beginning">点击确认键跳转到视频开头</string>
     <string name="about_statement">此项目是个人为了学习安卓开发而fork, 仅用于学习和测试，禁止在中国境内传播、宣传、分发，如有相关使用需求请使用 [哔哩哔哩官方APP](https://app.bilibili.com)，否则后果自负</string>
+    <string name="about_issues">问题反馈</string>
+    <string name="about_issues_url">https://github.com/whyjxz15/bv/issues</string>
+    <string name="about_qq_group">上游QQ交流群</string>
+    <string name="about_qq_group_number">1080221910</string>
+    <string name="about_qq_group_desc">上游作者的交流群，合并版的问题请到「问题反馈」</string>
+    <string name="about_qq_group_toast">已复制上游交流群群号：%1$s</string>
 </resources>

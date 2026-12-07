@@ -1,5 +1,11 @@
 package dev.aaa1115910.bv.tv.screens.settings.content
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -102,6 +108,36 @@ fun AboutSetting(
             Button(onClick = { showUpdateDialog = true }) {
                 Text(text = stringResource(R.string.settings_version_check_update_button))
             }
+            // 问题反馈 / 上游QQ交流群（blbl 设置页同款，待定 19①）
+            val issuesUrl = stringResource(R.string.about_issues_url)
+            Button(
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(issuesUrl)))
+                    }
+                }
+            ) {
+                Text(text = stringResource(R.string.about_issues))
+            }
+            val qqGroup = stringResource(R.string.about_qq_group_number)
+            Button(
+                onClick = {
+                    val clipboard =
+                        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("QQ群", qqGroup))
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.about_qq_group_toast, qqGroup),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            ) {
+                Text(text = stringResource(R.string.about_qq_group))
+            }
+            Text(
+                text = stringResource(R.string.about_qq_group_desc),
+                style = MaterialTheme.typography.labelMedium
+            )
         }
         Column(
             modifier = Modifier.align(Alignment.BottomCenter)
