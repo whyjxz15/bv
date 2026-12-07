@@ -1,7 +1,11 @@
 package dev.aaa1115910.bv.mobile.screen.settings.details
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,10 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.aaa1115910.bv.BuildConfig
+import dev.aaa1115910.bv.R
 import dev.aaa1115910.bv.mobile.component.preferences.items.textPreference
 import dev.aaa1115910.bv.mobile.component.preferences.preferenceGroup
 import dev.aaa1115910.bv.mobile.component.settings.UpdateDialog
@@ -39,6 +45,14 @@ fun AboutContent(
 ) {
     val context = LocalContext.current
     var showUpdateDialog by remember { mutableStateOf(false) }
+
+    // preferenceGroup 是非组合式 DSL，stringResource 必须先在组合函数里取好
+    val issuesTitle = stringResource(R.string.about_issues)
+    val issuesUrl = stringResource(R.string.about_issues_url)
+    val qqGroupTitle = stringResource(R.string.about_qq_group)
+    val qqGroup = stringResource(R.string.about_qq_group_number)
+    val qqGroupSummary = "$qqGroup · ${stringResource(R.string.about_qq_group_desc)}"
+    val qqGroupToast = stringResource(R.string.about_qq_group_toast, qqGroup)
 
     LazyColumn(
         modifier = modifier,
@@ -66,6 +80,26 @@ fun AboutContent(
                     val url = "https://github.com/aaa1115910/bv"
                     val intent = Intent(Intent.ACTION_VIEW, url.toUri())
                     context.startActivity(intent)
+                }
+            )
+            // 问题反馈 / 上游QQ交流群（blbl 设置页同款，待定 19①）
+            textPreference(
+                title = issuesTitle,
+                summary = issuesUrl,
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, issuesUrl.toUri()))
+                    }
+                }
+            )
+            textPreference(
+                title = qqGroupTitle,
+                summary = qqGroupSummary,
+                onClick = {
+                    val clipboard =
+                        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("QQ群", qqGroup))
+                    Toast.makeText(context, qqGroupToast, Toast.LENGTH_SHORT).show()
                 }
             )
         }

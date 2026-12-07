@@ -5,18 +5,23 @@ on:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
       - 'v[0-9]+.[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-merge.[0-9]+'
+
+# softprops 发布与 gh release upload 需要写 contents（上游默认权限已放开，这里显式声明）
+permissions:
+  contents: write
 
 jobs:
   build-release:
     name: Build Release Apk
     runs-on: macos-latest
-    if: github.repository == 'aaa1115910/bv'
+    if: github.repository == 'whyjxz15/bv'
 
     steps:
+      # 不再 ref: master——tag 触发时检出的就是被打标签的提交，指 master 会构建错代码
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: master
           fetch-depth: 0
 
       - name: Set up JDK 21
@@ -40,8 +45,9 @@ jobs:
           echo ${{ secrets.SIGN_KEY }} > ./encoded_key
           base64 -Dd -i encoded_key > key.jks
 
+      # 规范六：一次出包 4 个安装包（default/clone × debug/release），文件名 clone 版中间带 -clone-
       - name: Build apk
-        run: ./gradlew assembleDefaultRelease assembleDefaultDebug
+        run: ./gradlew assembleDefaultRelease assembleDefaultDebug assembleCloneRelease assembleCloneDebug
 
       - name: Read release apk output metadata
         id: apk-meta-release
@@ -55,6 +61,18 @@ jobs:
         with:
           path: app/build/outputs/apk/default/debug/output-metadata.json
 
+      - name: Read clone release apk output metadata
+        id: apk-meta-clone-release
+        uses: juliangruber/read-file-action@v1
+        with:
+          path: app/build/outputs/apk/clone/release/output-metadata.json
+
+      - name: Read clone debug apk output metadata
+        id: apk-meta-clone-debug
+        uses: juliangruber/read-file-action@v1
+        with:
+          path: app/build/outputs/apk/clone/debug/output-metadata.json
+
       - name: Parse apk infos
         id: apk-infos
         run: |
@@ -62,15 +80,16 @@ jobs:
           echo "release_info_version_name=${{ fromJson(steps.apk-meta-release.outputs.content).elements[0].versionName }}" >> $GITHUB_ENV
           echo "release_debug_info_version_code=${{ fromJson(steps.apk-meta-release-debug.outputs.content).elements[0].versionCode }}" >> $GITHUB_ENV
           echo "release_debug_info_version_name=${{ fromJson(steps.apk-meta-release-debug.outputs.content).elements[0].versionName }}" >> $GITHUB_ENV
+          echo "clone_release_info_version_code=${{ fromJson(steps.apk-meta-clone-release.outputs.content).elements[0].versionCode }}" >> $GITHUB_ENV
+          echo "clone_release_info_version_name=${{ fromJson(steps.apk-meta-clone-release.outputs.content).elements[0].versionName }}" >> $GITHUB_ENV
+          echo "clone_debug_info_version_code=${{ fromJson(steps.apk-meta-clone-debug.outputs.content).elements[0].versionCode }}" >> $GITHUB_ENV
+          echo "clone_debug_info_version_name=${{ fromJson(steps.apk-meta-clone-debug.outputs.content).elements[0].versionName }}" >> $GITHUB_ENV
 
+      # 规范四：Release 正文取 CHANGELOG 顶部「上游版本-merge」节（标题格式 App 检查更新认得）
       - name: Get changelog
-        id: changelog
         run: |
-          {
-            echo "changelog<<EOF"
-            echo "$(git log --pretty=format:"- %s (%h)" ${{ github.event.before }}..${{ github.sha }})"
-            echo "EOF"
-          } >> "$GITHUB_ENV"
+          awk 'f && /<!-- 上游记录 -->/{exit} /^# 0\.3\.0-merge/{f=1} f{print}' CHANGELOG.md > release-body.txt
+          test -s release-body.txt
 
       # upload artifacts release debug
 
@@ -86,7 +105,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Release build mappings
-          path: app/build/outputs/mapping/defaultRelease
+          path: |
+            app/build/outputs/mapping/defaultRelease
+            app/build/outputs/mapping/cloneRelease
 
       - name: Archive release build artifacts
         uses: actions/upload-artifact@v4
@@ -94,10 +115,22 @@ jobs:
           name: Release build artifact
           path: app/build/outputs/apk/default/release/BV_${{ env.release_info_version_code }}_${{ env.release_info_version_name }}_default_universal.apk
 
+      - name: Archive clone release build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Clone release build artifact
+          path: app/build/outputs/apk/clone/release/BV_${{ env.clone_release_info_version_code }}_${{ env.clone_release_info_version_name }}-clone-universal.apk
+
+      - name: Archive clone debug build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Clone debug build artifact
+          path: app/build/outputs/apk/clone/debug/BV_${{ env.clone_debug_info_version_code }}_${{ env.clone_debug_info_version_name }}-clone-universal.apk
+
       # zip mapping because softprops/action-gh-release can't upload folder
 
       - name: Zip mapping
-        run: zip -rj mapping.zip app/build/outputs/mapping/defaultRelease
+        run: zip -rj mapping.zip app/build/outputs/mapping/defaultRelease app/build/outputs/mapping/cloneRelease
 
       # upload to github release
 
@@ -107,9 +140,21 @@ jobs:
           files: |
             app/build/outputs/apk/default/debug/BV_${{ env.release_debug_info_version_code }}_${{ env.release_debug_info_version_name }}_default_universal.apk
             app/build/outputs/apk/default/release/BV_${{ env.release_info_version_code }}_${{ env.release_info_version_name }}_default_universal.apk
+            app/build/outputs/apk/clone/debug/BV_${{ env.clone_debug_info_version_code }}_${{ env.clone_debug_info_version_name }}-clone-universal.apk
+            app/build/outputs/apk/clone/release/BV_${{ env.clone_release_info_version_code }}_${{ env.clone_release_info_version_name }}-clone-universal.apk
             mapping.zip
           tag_name: ${{ github.ref_name }}
           name: ${{ env.release_info_version_name }}
           prerelease: false
-          body: ${{ env.changelog }}
+          body_file: release-body.txt
           target_commitish: ${{ github.sha }}
+
+      # 待定 19③：发正式版时 CI 附带 releases.json 版本清单（GitHub 接口同格式全量快照），
+      # 国内镜像只转发 github.com 文件，接口连不上时 App 靠镜像上的这份清单检查更新。
+      # 必须在 Publish 之后生成（要包含刚发的这条），再作为资产传回同一 Release。
+      - name: Publish releases.json manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" | jq -s 'add' > releases.json
+          gh release upload "${{ github.ref_name }}" releases.json --clobber

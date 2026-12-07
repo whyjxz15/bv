@@ -10,10 +10,15 @@ object AppConfiguration {
     private const val patch = 0
     private const val hotFix = 0
 
+    /**
+     * 规范四：「上游版本-merge.编译次数」，如 0.3.0-merge.15。
+     * 编译次数取 git 提交数（每次编译对应一次提交，与 APK 文件名里的 versionCode 一致），
+     * App 内比较版本时连 -merge. 后面的数字一起比（见 GithubApi 的 revision 判定）。
+     */
     @Suppress("KotlinConstantConditions")
     val versionName: String by lazy {
         "$major.$minor.$patch${".$hotFix".takeIf { hotFix != 0 } ?: ""}" +
-                ".r${versionCode}.${"git rev-list HEAD --abbrev-commit --max-count=1".exec()}"
+                "-merge.$versionCode"
     }
     val versionCode: Int by lazy { "git rev-list --count HEAD".exec().toInt() }
     const val libVLCVersion = "3.0.18"

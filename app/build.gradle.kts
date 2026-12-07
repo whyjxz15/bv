@@ -52,6 +52,11 @@ android {
         create("default") {
             dimension = "channel"
         }
+        // 规范六：clone 版 applicationId 加 .clone，可与官方版共存；一次出包 4 个安装包
+        create("clone") {
+            dimension = "channel"
+            applicationIdSuffix = ".clone"
+        }
     }
 
     buildTypes {
@@ -143,13 +148,20 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         variant.outputs.forEach { output ->
             val abi = output.filters.find { it.filterType == FilterType.ABI }?.identifier ?: "universal"
+            // 规范六：clone 版文件名中间带 -clone-；default 版保持原样（release.yml/alpha.yml 硬编码路径依赖它）
+            val flavorMark =
+                if (variant.flavorName == "clone") "-clone-"
+                else "_${variant.flavorName}_"
             output.outputFileName.set(
-                "BV_${AppConfiguration.versionCode}_${AppConfiguration.versionName}.${variant.buildType}_${variant.flavorName}_$abi.apk"
+                "BV_${AppConfiguration.versionCode}_${AppConfiguration.versionName}.${variant.buildType}$flavorMark$abi.apk"
             )
             output.versionName.set("${AppConfiguration.versionName}.${variant.buildType}")
         }
     }
 }
+
+// clone 与 default 同源同码，单测跑 default 一遍即可；关掉 clone 变体的单测任务省 CI 时间
+tasks.matching { it.name.startsWith("testClone") }.configureEach { enabled = false }
 
 composeCompiler {
     reportsDestination = layout.buildDirectory.dir("compose_build_reports")

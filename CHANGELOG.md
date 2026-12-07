@@ -1,3 +1,21 @@
+# 0.3.0-merge.0
+
+## 本仓库新增（自改）
+
+- 双击下键呼出推荐列表窗口 300ms → 700ms（2026-12-01）
+- 弹幕纠偏判定时间 100ms → 150ms（2026-11-30）
+- 补单元测试 CI 工作流（2026-12-02）
+
+## 搬入功能（出处）
+
+### blbl（部分，未搬完）
+
+- 关于页新增「问题反馈」「上游QQ交流群」（SettingsRenderer / SettingsConstants / SettingsInteractionHandler）
+- 检查更新：GitHub 接口与国内镜像同时查、谁先成功用谁（ApkUpdater 形态）
+- 更新下载：镜像测速排序、4 段并发下载、下载后校验（ApkUpdater 形态）
+
+<!-- 上游记录 -->
+
 [![Downloads](https://img.shields.io/github/downloads/fantasytyx/bv/total?cacheSeconds=3600)](https://github.com/fantasytyx/bv/releases)
 
 - 主屏（整体框架以及首页、UGC、PGC）
